@@ -16,3 +16,19 @@ __pycache__/
 .DS_Store
 *.zip
 next-env.d.ts
+
+.data/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+AGENTS.md
+SKILL.md
+skills/
+.github/workflows/
+
+# Private tooling and generated files
+.agents/
+.github/

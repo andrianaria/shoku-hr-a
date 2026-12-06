@@ -198,16 +198,28 @@ export function isPayrollAction(value: string): value is PayrollAction {
   return Object.hasOwn(transitions, value)
 }
 
+export type PayrollSnapshot = { runs: Run[]; nextRunId: number; nextEntryId: number }
+
 export class DemoPayrollStore {
   private runs = new Map<number, Run>()
   private nextRunId = 1
   private nextEntryId = 1
 
-  constructor() {
+  constructor(snapshot?: PayrollSnapshot) {
+    if (snapshot) {
+      this.runs = new Map(snapshot.runs.map(run => [run.id, structuredClone(run)]))
+      this.nextRunId = snapshot.nextRunId
+      this.nextEntryId = snapshot.nextEntryId
+      return
+    }
     this.create("payroll", "2025-01-01", "2025-01-31")
     const published = this.create("payroll", "2024-12-01", "2024-12-31")
     this.transition(published.id, "publish")
     this.create("thr", "2024-07-01", "2025-06-30")
+  }
+
+  snapshot(): PayrollSnapshot {
+    return structuredClone({ runs: [...this.runs.values()], nextRunId: this.nextRunId, nextEntryId: this.nextEntryId })
   }
 
   private getRun(id: number) {

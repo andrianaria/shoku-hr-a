@@ -9,8 +9,9 @@ import {
   positiveId,
 } from "./demo-payroll.ts"
 
-const scope = globalThis as typeof globalThis & { demoPayrollStore?: DemoPayrollStore }
-const store = scope.demoPayrollStore ??= new DemoPayrollStore()
+import { WorkspaceDatabase, workspaceDatabase, sameOrigin, boundedRequestText } from "./workspace-db.ts"
+import { LocalAuthentication } from "./local-auth.ts"
+import { PayrollWorkspace } from "./payroll-workspace.ts"
 
 const noCache = { "Cache-Control": "no-store" }
 
@@ -20,7 +21,7 @@ function json(value: unknown, status = 200) {
 
 async function body(request: Request, allowEmpty = false) {
   try {
-    const content = await request.text()
+    const content = await boundedRequestText(request)
     return allowEmpty && !content.trim() ? {} : payloadObject(JSON.parse(content))
   } catch (error) {
     if (error instanceof DemoPayrollError) throw error
@@ -45,13 +46,14 @@ function download(source: DemoPayrollStore, id: number, action: string, location
 
 const success = () => json({ success: true })
 
-export async function handleDemoPayrollRequest(request: Request, source = store): Promise<Response> {
+export async function handleDemoPayrollRequest(request: Request, source?: DemoPayrollStore): Promise<Response> {
   const url = new URL(request.url)
   const [, area, ...segments] = url.pathname.split("/").filter(Boolean)
   const { method } = request
   const [first, second, third] = segments
 
   try {
+    if (!source) return handleAuthenticatedPayrollRequest(request)
     if (area === "thr") {
       if (method === "GET" && segments.length === 0) {
         const id = url.searchParams.get("payroll_run_id")
@@ -116,5 +118,16 @@ export async function handleDemoPayrollRequest(request: Request, source = store)
   } catch (error) {
     if (error instanceof DemoPayrollError) return json({ error: error.message }, error.status)
     return json({ error: "Permintaan demo gagal diproses" }, 500)
+  }
+}
+
+export async function handleAuthenticatedPayrollRequest(request: Request, workspace: WorkspaceDatabase = workspaceDatabase()): Promise<Response> {
+  try {
+    sameOrigin(request)
+    const actor = new LocalAuthentication(workspace).current(request)!
+    return await handleDemoPayrollRequest(request, new PayrollWorkspace(workspace).storeFor(actor))
+  } catch (error) {
+    if (error instanceof DemoPayrollError) return json({ error: error.message }, error.status)
+    return json({ error: "Permintaan workspace gagal diproses" }, 500)
   }
 }
